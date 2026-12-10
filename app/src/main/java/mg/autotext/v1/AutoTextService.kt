@@ -22,13 +22,23 @@ class AutoTextService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val targets = setOf("follow", "suivre", "s'abonner")
 
+    private val tick = object : Runnable {
+        override fun run() {
+            if (running) {
+                tryTapFollow()
+                handler.postDelayed(this, 1000L)
+            }
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         showFloatingButton()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (!running) return
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+
+    private fun tryTapFollow() {
         val now = System.currentTimeMillis()
         if (now - lastTapMs < 2500L) return
 
@@ -50,8 +60,9 @@ class AutoTextService : AccessibilityService() {
             if (txt in targets) {
                 val r = Rect()
                 node.getBoundsInScreen(r)
-                val clickable = node.isClickable || node.parent?.isClickable == true
-                if (!r.isEmpty && clickable && r.top >= screenH * 0.12 && r.bottom <= screenH * 0.70) {
+                if (!r.isEmpty && r.width() > 40 && r.height() in 20..220 &&
+                    r.top >= screenH * 0.12 && r.bottom <= screenH * 0.75
+                ) {
                     return node
                 }
             }
@@ -66,7 +77,7 @@ class AutoTextService : AccessibilityService() {
 
     private fun tap(x: Float, y: Float) {
         val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 60L)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 80L)
         dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
 
@@ -80,6 +91,8 @@ class AutoTextService : AccessibilityService() {
                 running = !running
                 text = if (running) "STOP" else "START"
                 setBackgroundColor(Color.parseColor(if (running) "#C62828" else "#2E7D32"))
+                handler.removeCallbacks(tick)
+                if (running) handler.post(tick)
             }
         }
 
@@ -103,6 +116,8 @@ class AutoTextService : AccessibilityService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        running = false
+        handler.removeCallbacks(tick)
         toggleBtn?.let {
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             runCatching { wm.removeView(it) }
